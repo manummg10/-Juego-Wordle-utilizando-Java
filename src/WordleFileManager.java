@@ -1,71 +1,104 @@
-/**
- * Clase WordleFileManager que maneja la lectura y escritura de archivos.
- * 
- * - Permite leer palabras desde un archivo externo y cargarlas en el juego.
- * - Guarda el historial de las partidas en un archivo de texto.
- */
-import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.PrintWriter;
-import java.util.HashSet;
-import java.util.Scanner;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
+/**
+ * Clase WordleFileManager: lectura y escritura de ficheros.
+ *
+ * - Carga la lista de palabras: primero busca un "palabras.txt" en la carpeta
+ *   desde la que se ejecuta el juego (así puedes usar tu propia lista) y, si no
+ *   existe, usa la que va dentro del programa. Ya no hay rutas fijas de un PC.
+ * - Guarda el historial de partidas y las estadísticas en una carpeta
+ *   ".wordle-manu" dentro de la carpeta del usuario.
+ */
 public class WordleFileManager {
 
+    public static final int LONGITUD = 5;
+    private static final String FICHERO_PALABRAS = "palabras.txt";
+
+    private final Path carpetaDatos;
+
+    public WordleFileManager() {
+        this(Paths.get(System.getProperty("user.home"), ".wordle-manu"));
+    }
+
+    /** Constructor con carpeta de datos propia (útil para las pruebas). */
+    public WordleFileManager(Path carpetaDatos) {
+        this.carpetaDatos = carpetaDatos;
+    }
+
+    public Path getFicheroPartidas() {
+        return carpetaDatos.resolve("partidas.txt");
+    }
+
+    public Path getFicheroEstadisticas() {
+        return carpetaDatos.resolve("estadisticas.properties");
+    }
+
     /**
-     * Carga palabras desde un archivo de texto y las almacena en un array de Strings.
-     * 
-     * - Lee el archivo línea por línea.
-     * - Convierte cada palabra a mayúsculas para mantener consistencia.
-     * - Filtra palabras que no tengan exactamente 5 letras.
-     * - Devuelve un array con todas las palabras cargadas.
-     * 
-     * fileName  Ruta del archivo donde están almacenadas las palabras.
-     * Un array de Strings con todas las palabras cargadas desde el archivo.
-     * FileNotFoundException Si el archivo no existe o no se puede leer.
+     * Carga las palabras válidas de 5 letras, normalizadas y sin repetir.
+     *
+     * @throws IOException si no se encuentra ninguna lista de palabras.
      */
-    public String[] loadWordsFromFile(String fileName) throws FileNotFoundException {
-        Set<String> words = new HashSet<>(); // Usamos un Set para evitar palabras repetidas.
-
-        // Abrimos el archivo utilizando la ruta proporcionada.
-        Scanner scanner = new Scanner(new File("C:\\Users\\manu_\\eclipse-workspace\\Trabajo de enfoque Programacion\\src\\palabras.txt"));
-
-        // Leemos el archivo línea por línea.
-        while (scanner.hasNextLine()) {
-            String word = scanner.nextLine().toUpperCase(); // Convertimos la palabra a mayúsculas.
-
-            // Verificamos que la palabra tenga exactamente 5 letras antes de añadirla.
-            if (word.length() == 5) {
-                words.add(word);
+    public List<String> cargarPalabras() throws IOException {
+        Path local = Paths.get(FICHERO_PALABRAS);
+        if (Files.isRegularFile(local)) {
+            try (BufferedReader lector = Files.newBufferedReader(local, StandardCharsets.UTF_8)) {
+                return leerPalabras(lector);
             }
         }
-
-        scanner.close(); // Cerramos el scanner para liberar recursos.
-
-        // Convertimos el Set en un array de Strings y lo retornamos.
-        return words.toArray(new String[0]);
+        try (InputStream recurso = WordleFileManager.class.getResourceAsStream("/" + FICHERO_PALABRAS)) {
+            if (recurso == null) {
+                throw new IOException("No se encontró " + FICHERO_PALABRAS + " ni en la carpeta actual ni dentro del programa.");
+            }
+            return leerPalabras(new BufferedReader(new InputStreamReader(recurso, StandardCharsets.UTF_8)));
+        }
     }
-    
-/**
- * Guarda el historial de la partida en un archivo de texto.
- * 
- * - Recibe un `String` con el historial de la partida y lo guarda en un archivo.
- * - Si el archivo no existe, se crea automáticamente.
- * - Si el archivo ya existe, se sobrescribe.
- * 
- * gameData  Contenido de la partida (historial de intentos y resultado).
- * fileName  Nombre del archivo donde se guardará la información.
- * FileNotFoundException Si ocurre un error al intentar escribir en el archivo.
- */
 
-public void saveGame(String gameData, String fileName) throws FileNotFoundException {
-    // Utilizamos PrintWriter para escribir en el archivo.
-    try (PrintWriter writer = new PrintWriter(fileName)) {
-        writer.print(gameData); // Guardamos el contenido de la partida en el archivo.
+    private List<String> leerPalabras(BufferedReader lector) throws IOException {
+        Set<String> palabras = new LinkedHashSet<>();
+        String linea;
+        while ((linea = lector.readLine()) != null) {
+            String palabra = normalizar(linea);
+            if (esPalabraValida(palabra)) {
+                palabras.add(palabra);
+            }
+        }
+        return new ArrayList<>(palabras);
     }
-  }
+
+    /**
+     * Pasa a mayúsculas y quita tildes y diéresis (Á→A, Ü→U), pero respeta la Ñ.
+     */
+    public static String normalizar(String texto) {
+        String limpio = texto.replace("\uFEFF", "").trim().toUpperCase().replace("Ñ", "\u0000");
+        limpio = Normalizer.normalize(limpio, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+        return limpio.replace("\u0000", "Ñ");
+    }
+
+    /** Una palabra es válida si tiene 5 letras de la A a la Z o la Ñ. */
+    public static boolean esPalabraValida(String palabra) {
+        return palabra.length() == LONGITUD && palabra.matches("[A-ZÑ]+");
+    }
+
+    /** Añade una partida al historial (se crea la carpeta si no existe). */
+    public void guardarPartida(String texto) throws IOException {
+        Files.createDirectories(carpetaDatos);
+        try (Writer escritor = Files.newBufferedWriter(getFicheroPartidas(), StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
+            escritor.write(texto);
+        }
+    }
 }
-
-
-  
