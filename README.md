@@ -9,7 +9,7 @@ Juego de adivinar palabras de 5 letras para la consola, hecho en Java como traba
 1. Necesitas **Java 11 o superior** (`java -version`).
 2. Descarga `WordleManu.jar` desde la sección **Releases** de este repositorio.
 3. Ejecútalo:
-   - **Windows:** doble clic en `jugar.bat` (deja la consola en UTF-8 para que se vean la Ñ y las tildes).
+   - **Windows:** doble clic en `WordleManu.jar`. El juego se abre solo en una ventana de consola con colores. Si el doble clic abre otro programa (un descompresor, por ejemplo), usa `jugar.bat` o elige *Abrir con → Java(TM) Platform SE binary*.
    - **macOS / Linux:** `sh jugar.sh`
    - O directamente: `java -jar WordleManu.jar`
 
